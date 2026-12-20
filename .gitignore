@@ -178,3 +178,9 @@ cython_debug/
 pkl/
 
 
+
+# macOS
+.DS_Store
+
+# Streamlit secrets (keep API keys out of git)
+.streamlit/secrets.toml
