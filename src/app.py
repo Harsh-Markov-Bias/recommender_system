@@ -1,16 +1,44 @@
+import os
 import pickle
-import streamlit as st
+from pathlib import Path
+
 import requests
+import streamlit as st
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+PKL_DIR = BASE_DIR / "pkl"
+PLACEHOLDER_POSTER = "https://via.placeholder.com/500x750?text=No+Poster"
+
+
+def get_api_key():
+    """Read the TMDB API key from the environment or Streamlit secrets."""
+    key = os.getenv("TMDB_API_KEY")
+    if key:
+        return key
+    try:
+        return st.secrets["TMDB_API_KEY"]
+    except Exception:
+        return None
+
+
+TMDB_API_KEY = get_api_key()
+if not TMDB_API_KEY:
+    st.error("TMDB_API_KEY is not set. Add it as an environment variable or in .streamlit/secrets.toml.")
+    st.stop()
 
 
 def fetch_poster(movie_id):
-    url = "https://api.themoviedb.org/3/movie/{}?api_key=8265bd1679663a7ea12ac168da84d2e8&language=en-US".format(movie_id)
-    data = requests.get(url)
-    data = data.json()
-    poster_path = data['poster_path']
-    movie_overview = data['overview']
-    full_path = "https://image.tmdb.org/t/p/w500/" + poster_path
-    return full_path,movie_overview
+    url = f"https://api.themoviedb.org/3/movie/{movie_id}"
+    try:
+        resp = requests.get(url, params={"api_key": TMDB_API_KEY, "language": "en-US"}, timeout=10)
+        resp.raise_for_status()
+        data = resp.json()
+    except requests.RequestException:
+        return PLACEHOLDER_POSTER, "Details unavailable right now."
+    poster_path = data.get("poster_path")
+    movie_overview = data.get("overview", "")
+    full_path = "https://image.tmdb.org/t/p/w500/" + poster_path if poster_path else PLACEHOLDER_POSTER
+    return full_path, movie_overview
 
 def recommend(movie):
     index = movies[movies['title'] == movie].index[0]
@@ -33,8 +61,10 @@ def recommend(movie):
 
 st.header('🎬 Movie Recommender System')
 
-movies = pickle.load(open('pkl/movie_list.pkl', 'rb'))
-similarity = pickle.load(open('pkl/similarity.pkl', 'rb'))
+with open(PKL_DIR / "movie_list.pkl", "rb") as f:
+    movies = pickle.load(f)
+with open(PKL_DIR / "similarity.pkl", "rb") as f:
+    similarity = pickle.load(f)
 
 movie_list = movies['title'].values
 selected_movie = st.selectbox(
